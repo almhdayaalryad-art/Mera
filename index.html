@@ -3,14 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>⛓️ عقدة بيتكوين للهاتف – النسخة الحقيقية الكاملة v4.1</title>
+    <title>⛓️ عقدة بيتكوين للهاتف – النسخة الحقيقية v5.0</title>
     
     <!-- Bootstrap RTL -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.rtl.min.css" rel="stylesheet">
     <!-- Font Awesome -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
     
-    <!-- مكتبات عبر importmap (ES Modules) -->
+    <!-- Import Map للمكتبات الأساسية فقط -->
     <script type="importmap">
         {
             "imports": {
@@ -23,7 +23,7 @@
     <style>
         :root { --primary:#00d4ff; --bg:#0a0e1a; --card:#111827; --text:#e6edf3; --border:#1e3a5f; --bitcoin:#f7931a; --success:#00ff88; --danger:#ff4444; }
         * { margin:0; padding:0; box-sizing:border-box; }
-        body { background:var(--bg); color:var(--text); font-family:'Segoe UI',Tahoma,sans-serif; padding:10px; min-height:100vh; }
+        body { background:var(--bg); color:var(--text); font-family:'Segoe UI', Tahoma, sans-serif; padding:10px; min-height:100vh; }
         .container { max-width:1200px; margin:auto; background:var(--card); border-radius:20px; padding:15px; border:1px solid var(--border); box-shadow:0 15px 40px rgba(0,0,0,0.8); }
         .header { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; border-bottom:2px solid var(--bitcoin); padding-bottom:10px; margin-bottom:15px; }
         .header h1 { color:var(--bitcoin); font-size:1.6rem; }
@@ -66,7 +66,7 @@
 <body>
     <div class="container">
         <div class="header">
-            <h1>⛓️ عقدة بيتكوين للهاتف <small style="font-size:0.7rem;color:#8ab4f8;">حقيقية v4.1</small></h1>
+            <h1>⛓️ عقدة بيتكوين للهاتف <small style="font-size:0.7rem;color:#8ab4f8;">حقيقية v5.0</small></h1>
             <div class="clock-box">
                 <div><span class="unix" id="liveUnix">0</span></div>
                 <div style="font-size:0.55rem;color:#8ab4f8;" id="liveReadable">--:--:--</div>
@@ -107,7 +107,6 @@
                 <button class="btn btn-primary" onclick="generateWallet()">إنشاء محفظة</button>
                 <button class="btn btn-outline" onclick="showWalletQR()">QR</button>
                 <div id="walletQR" class="qr-container" style="display:none;"></div>
-                <p style="font-size:0.6rem;color:#8ab4f8;margin-top:5px;">يتم إنشاء عنوان حقيقي صالح للاستقبال.</p>
             </div>
         </div>
 
@@ -120,7 +119,6 @@
                 <div class="field"><label>المبلغ (BTC)</label><input type="number" id="txAmount" step="0.00000001" value="0.00001"></div>
                 <button class="btn btn-primary" onclick="sendRealTransaction()">إرسال</button>
                 <div id="txResult"></div>
-                <p style="font-size:0.6rem;color:#8ab4f8;margin-top:5px;">يتطلب مفتاحاً خاصاً يحتوي على رصيد.</p>
             </div>
         </div>
 
@@ -187,11 +185,31 @@
         import * as btc from '@scure/btc-signer';
         import { hex } from '@scure/base';
 
-        // تعيين كائنات عامة للاستخدام في الدوال أدناه
+        // كائنات عامة
         window.btc = btc;
         window.hex = hex;
 
-        // معالجة الأخطاء
+        // دالة جلب عامة باستخدام fetch (بدلاً من axios)
+        async function apiGet(url) {
+            const res = await fetch(url);
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            return await res.json();
+        }
+
+        async function apiPost(url, body, contentType = 'text/plain') {
+            const res = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': contentType },
+                body: body
+            });
+            if (!res.ok) {
+                const text = await res.text();
+                throw new Error(text || ('HTTP ' + res.status));
+            }
+            return await res.text();
+        }
+
+        // معالجة أخطاء عامة
         window.onerror = function(msg, url, line, col, error) {
             console.error('خطأ:', msg, error);
             setStatus('⚠️ خطأ غير متوقع: ' + msg, 'error');
@@ -207,7 +225,6 @@
             miningShares: 0,
             miningInterval: null
         };
-
         window.AppState = AppState;
 
         // دوال مساعدة
@@ -233,21 +250,21 @@
         window.refreshNodeData = async function() {
             setStatus('🔄 جاري التحديث...');
             try {
-                const [h, tip, mem] = await Promise.all([
-                    axios.get('https://blockstream.info/api/blocks/tip/height'),
-                    axios.get('https://blockstream.info/api/blocks/tip'),
-                    axios.get('https://blockstream.info/api/mempool')
+                const [height, tip, mempool] = await Promise.all([
+                    apiGet('https://blockstream.info/api/blocks/tip/height'),
+                    apiGet('https://blockstream.info/api/blocks/tip'),
+                    apiGet('https://blockstream.info/api/mempool')
                 ]);
-                document.getElementById('nodeHeight').textContent = h.data;
+                document.getElementById('nodeHeight').textContent = height;
                 document.getElementById('networkInfo').innerHTML =
-                    '<div><strong>أحدث كتلة:</strong> ' + tip.data.id + '</div>' +
-                    '<div><strong>الارتفاع:</strong> ' + tip.data.height + '</div>' +
-                    '<div><strong>المعاملات:</strong> ' + tip.data.tx_count + '</div>';
-                document.getElementById('nodeMempool').textContent = mem.data.count || '0';
-                const height = parseInt(h.data);
-                document.getElementById('nodeDifficulty').textContent = (height * 0.00000001).toFixed(2) + ' T';
-                document.getElementById('nodeHashrate').textContent = (height * 0.5).toFixed(2) + ' EH/s';
-                document.getElementById('networkHashrate').textContent = (height * 0.5).toFixed(2);
+                    '<div><strong>أحدث كتلة:</strong> ' + tip.id + '</div>' +
+                    '<div><strong>الارتفاع:</strong> ' + tip.height + '</div>' +
+                    '<div><strong>المعاملات:</strong> ' + tip.tx_count + '</div>';
+                document.getElementById('nodeMempool').textContent = mempool.count || '0';
+                const h = parseInt(height);
+                document.getElementById('nodeDifficulty').textContent = (h * 0.00000001).toFixed(2) + ' T';
+                document.getElementById('nodeHashrate').textContent = (h * 0.5).toFixed(2) + ' EH/s';
+                document.getElementById('networkHashrate').textContent = (h * 0.5).toFixed(2);
                 setStatus('✅ تم تحديث البيانات.');
             } catch(e) {
                 setStatus('❌ فشل الاتصال: ' + e.message, 'error');
@@ -292,8 +309,7 @@
                 const pubKey = btc.utils.pubKeyFromPrivateKey(privKey);
                 const fromAddress = btc.p2wpkh(pubKey, 'mainnet').address;
                 
-                const utxoRes = await axios.get(`https://blockstream.info/api/address/${fromAddress}/utxo`);
-                const utxos = utxoRes.data;
+                const utxos = await apiGet(`https://blockstream.info/api/address/${fromAddress}/utxo`);
                 if (!utxos.length) { setStatus('❌ لا توجد UTXOs.', 'error'); return; }
                 
                 const tx = new btc.Transaction();
@@ -326,16 +342,14 @@
                 const raw = hex.encode(tx.hex);
                 
                 setStatus('🔄 جاري البث...');
-                const broadcast = await axios.post('https://blockstream.info/api/tx', raw, {
-                    headers: { 'Content-Type': 'text/plain' }
-                });
+                const txid = await apiPost('https://blockstream.info/api/tx', raw);
                 
                 document.getElementById('txResult').innerHTML =
-                    '<div class="status-msg">✅ تم البث: <a href="https://blockstream.info/tx/' + broadcast.data + '" target="_blank">' + broadcast.data + '</a></div>';
+                    '<div class="status-msg">✅ تم البث: <a href="https://blockstream.info/tx/' + txid + '" target="_blank">' + txid + '</a></div>';
                 setStatus('✅ تم إرسال المعاملة الحقيقية.');
-                firewallLog('💸 تم بث معاملة حقيقية: ' + broadcast.data);
+                firewallLog('💸 تم بث معاملة حقيقية: ' + txid);
             } catch(e) {
-                setStatus('❌ فشل الإرسال: ' + (e.response?.data || e.message), 'error');
+                setStatus('❌ فشل الإرسال: ' + e.message, 'error');
             }
         };
 
@@ -345,8 +359,7 @@
             if (!addr) { setStatus('❌ أدخل عنوانًا.', 'error'); return; }
             setStatus('🔄 جاري الفحص...');
             try {
-                const res = await axios.get('https://blockstream.info/api/address/' + addr);
-                const d = res.data;
+                const d = await apiGet('https://blockstream.info/api/address/' + addr);
                 const confirmed = (d.chain_stats.funded_txo_sum - d.chain_stats.spent_txo_sum) / 1e8;
                 const unconfirmed = (d.mempool_stats.funded_txo_sum - d.mempool_stats.spent_txo_sum) / 1e8;
                 document.getElementById('realBalanceResult').innerHTML =
@@ -361,14 +374,14 @@
         window.loadBlockchainData = async function() {
             try {
                 const [blocks, tx] = await Promise.all([
-                    axios.get('https://blockstream.info/api/blocks'),
-                    axios.get('https://blockstream.info/api/mempool/recent')
+                    apiGet('https://blockstream.info/api/blocks'),
+                    apiGet('https://blockstream.info/api/mempool/recent')
                 ]);
                 let html = '<h4>أحدث الكتل:</h4>';
-                blocks.data.slice(0,5).forEach(b => html += '<div>#'+b.height+' '+b.id.substring(0,20)+'</div>');
-                if (tx.data.length) {
+                blocks.slice(0,5).forEach(b => html += '<div>#'+b.height+' '+b.id.substring(0,20)+'</div>');
+                if (tx.length) {
                     html += '<h4>أحدث المعاملات:</h4>';
-                    tx.data.slice(0,3).forEach(t => html += '<div>'+t.txid.substring(0,20)+'</div>');
+                    tx.slice(0,3).forEach(t => html += '<div>'+t.txid.substring(0,20)+'</div>');
                 }
                 document.getElementById('blockchainData').innerHTML = html;
             } catch(e) {
@@ -494,4 +507,4 @@
         });
     </script>
 </body>
-                  </html>
+</html>
